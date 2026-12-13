@@ -1,0 +1,67 @@
+name: check-916
+on:
+  push:
+    branches: [ci/check-916]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    name: checks (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: base
+            ref: c125559ec74c55138c3344b4e320ac064f5defd7
+          - name: fix
+            ref: fix/typebox-decode-codecs
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: ci
+      - uses: actions/checkout@v5
+        with:
+          repository: zuhairkhalid229/resolvers
+          ref: ${{ matrix.ref }}
+          fetch-depth: 0
+          path: app
+      - name: base gets only the new tests
+        if: matrix.name == 'base'
+        working-directory: app
+        run: |
+          git fetch origin fix/typebox-decode-codecs
+          git checkout FETCH_HEAD -- typebox/src/__tests__
+          git status --short
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - working-directory: app
+        run: bun install --frozen-lockfile
+      - name: typebox tests
+        if: always()
+        working-directory: app
+        run: bun run test typebox
+      - name: lint and types
+        if: always()
+        working-directory: app
+        run: bunx biome ci --vcs-use-ignore-file=true . && bun lint:types
+      - name: full test suite
+        if: always()
+        working-directory: app
+        run: bun run test
+      - name: build
+        if: always()
+        working-directory: app
+        run: bun run build
+      - name: reporter's script against the packed build
+        if: always()
+        run: |
+          set +e
+          cd app && npm pack --pack-destination .. >/dev/null && cd ..
+          mkdir repro && cd repro && npm init -y >/dev/null
+          npm install ../hookform-resolvers-*.tgz typebox@1.4.9 react-hook-form@7.93.0 react@19 >/dev/null 2>&1; echo "install exit=$?"
+          cp ../ci/.github/repro-916/repro.mts .
+          node repro.mts; echo "exit=$?"
