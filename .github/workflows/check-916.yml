@@ -56,6 +56,15 @@ jobs:
         if: always()
         working-directory: app
         run: bun run build
+      - name: typebox tests on typebox 1.0.0 (oldest in the peer range)
+        if: always()
+        working-directory: app
+        run: |
+          set +e
+          cp package.json package.json.bak; cp bun.lock bun.lock.bak
+          bun add -d typebox@1.0.0 >/dev/null 2>&1; echo "installed: $(node -p "require('typebox/package.json').version")"
+          bun run test typebox; echo "exit=$?"
+          mv package.json.bak package.json; mv bun.lock.bak bun.lock; bun install --frozen-lockfile >/dev/null 2>&1
       - name: reporter's script against the packed build
         if: always()
         run: |
